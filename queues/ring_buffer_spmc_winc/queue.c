@@ -80,7 +80,7 @@ int DequeueItem(PACKET_QUEUE* queue) {
 
     //* get next packet (now owned by this consumer)
     ULONG64 index = tail % queue->capacity;    
-    ProcessQueueItem(queue, index);
+    ProcessQueueItem(queue, index, tail);
     
     //* release slot for use by producer
     InterlockedExchange(&queue->slotFree[index], 1);
