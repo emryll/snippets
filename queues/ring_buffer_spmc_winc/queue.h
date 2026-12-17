@@ -24,8 +24,8 @@ typedef struct {
     volatile ULONG64 head; // producer offset (writes)
     volatile ULONG64 tail; // consumer offset (reads)
     volatile LONG* slotFree;
+    volatile LONG sleepers;
     QUEUE_ENTRY* queue;    // queue array
-    HANDLE event;
 } PACKET_QUEUE;
 
 

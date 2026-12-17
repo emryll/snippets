@@ -11,7 +11,7 @@ void InitQueue(PACKET_QUEUE* queue, const size_t size) {
     for (size_t i = 0; i < size; i++) queue->slotFree[i] = 1;
     
     queue->queue = malloc(queue->capacity * sizeof(QUEUE_ENTRY));
-    queue->event = CreateEventA(NULL, TRUE, FALSE, NULL);
+    //queue->event = CreateEventA(NULL, TRUE, FALSE, NULL);
 }
 
 void DestroyQueue(PACKET_QUEUE* queue) {
@@ -25,10 +25,10 @@ void DestroyQueue(PACKET_QUEUE* queue) {
         free((void*)queue->slotFree);
         queue->slotFree = NULL;
     }
-    if (queue->event != NULL) {
+    /*if (queue->event != NULL) {
         CloseHandle(queue->event);
         queue->event = NULL;
-    }
+    }*/
 }
 
 BOOL QueueIsEmpty(PACKET_QUEUE* queue) {
@@ -37,7 +37,7 @@ BOOL QueueIsEmpty(PACKET_QUEUE* queue) {
 
 int EnqueueItem(PACKET_QUEUE* queue, QUEUE_ENTRY item) {
     //* validate queue state
-    if (queue == NULL || queue->queue == NULL || queue->event == NULL || queue->slotFree == NULL) {
+    if (queue == NULL || queue->queue == NULL || queue->slotFree == NULL) {
         return ERROR_INVALID_QUEUE;
     }
 
@@ -54,7 +54,9 @@ int EnqueueItem(PACKET_QUEUE* queue, QUEUE_ENTRY item) {
     InsertQueueItem(queue, item, index);
     //* tell consumers item is ready
     InterlockedExchange64((volatile LONG64*)&queue->head, head + 1);
-    SetEvent(queue->event);
+    if (InterlockedCompareExchange(&queue->sleepers, 0, 0) > 0) {
+        WakeByAddressSingle((PVOID)&queue->head);
+    }
 
     return SUCCESS;
 }

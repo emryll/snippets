@@ -3,8 +3,8 @@
 #include <stdio.h>
 #include "queue.h"
 
-#define QUEUE_CAPACITY 8
-#define NUM_CONSUMERS 4
+#define QUEUE_CAPACITY 2
+#define NUM_CONSUMERS 16
 #define PRODUCER_FREQ 0 // interval of adding new items (ms)
 #define NUM_ITEMS 100000 // work items each produces sends before shutting down
 
@@ -169,6 +169,36 @@ BOOL CheckPacketIntegrity(QUEUE_ENTRY item) {
 // simulated consumer routine for testing
 void QueueWorker() {
     for (;;) {
+        // 1. Try to get work
+        int ret = DequeueItem(&g_Queue);
+        InterlockedIncrement64((volatile LONG64*)&errorsC[ret]);
+        if (ret == SUCCESS) continue;              // got one, immediately try for another
+
+        // 2. Queue looked empty. Spin briefly in case an item arrives within microseconds
+        for (int i = 0; i < 200 && QueueIsEmpty(&g_Queue); i++) YieldProcessor();
+        if (!QueueIsEmpty(&g_Queue)) continue;     // something showed up, go dequeue it
+
+        // 3. Still empty. Check for shutdown before sleeping
+        if (InterlockedCompareExchange(&g_Stop, 0, 0)) {
+            if (QueueIsEmpty(&g_Queue)) return;  // stop flag set and nothing left: exit
+            continue;                              // stop set but items remain: drain them
+        }
+
+        // 4. Prepare to sleep
+        InterlockedIncrement(&g_Queue.sleepers);   // announce "I'm about to sleep"
+
+        ULONG64 seenHead = InterlockedCompareExchange64((volatile LONG64*)&g_Queue.head, 0, 0);
+        ULONG64 curTail  = InterlockedCompareExchange64((volatile LONG64*)&g_Queue.tail, 0, 0);
+
+        // 5. Sleep only if the queue is still empty after announcing
+        if (seenHead == curTail) {
+            WaitOnAddress(&g_Queue.head, &seenHead, sizeof(seenHead), 100);
+        }
+
+        InterlockedDecrement(&g_Queue.sleepers);   // awake again (woken, timed out, or never slept)
+        // loop back to step 1
+        
+        /*
         WaitForSingleObject(g_Queue.event, 100); // timeout avoids indefinite hang on shutdown
         ResetEvent(g_Queue.event);
 
@@ -179,6 +209,7 @@ void QueueWorker() {
             InterlockedIncrement64((volatile LONG64*)&errorsC[ret]);
         }
         if (stopping) return;
+        */
     }
 }
 
@@ -245,7 +276,8 @@ int main() {
     printf("[+] Producer finished\n");
 
     InterlockedExchange(&g_Stop, 1);
-    SetEvent(g_Queue.event); // drain queue
+    //SetEvent(g_Queue.event); // drain queue
+    WakeByAddressAll((PVOID)&g_Queue.head);
 
     WaitForMultipleObjects(NUM_CONSUMERS, consumers, TRUE, INFINITE);    
     printf("[+] All consumers finished\n");
