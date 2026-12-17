@@ -3,13 +3,10 @@
 #include <stdio.h>
 #include "hook.h"
 
-int HookHandler(HWND arg1, LPCSTR arg2, LPCSTR arg3, UINT arg4) {
-    printf("Hello from hook\n");
-}
-
 BOOL WINAPI DllMain(HINSTANCE hInst, DWORD fdwReason, LPVOID lpvReserved) {
     switch (fdwReason) {
         case DLL_PROCESS_ATTACH:
+            /*
             HMODULE u32Mod = GetModuleHandle("user32.dll");
             LPVOID trampoline = SetTrampolineInModule((ULONG_PTR)u32Mod, (LPVOID)HookHandler);
             printf("[i] trampoline at 0x%p\n", trampoline);
@@ -18,6 +15,14 @@ BOOL WINAPI DllMain(HINSTANCE hInst, DWORD fdwReason, LPVOID lpvReserved) {
             if (ret != 0) {
                 printf("failed: %d\n", ret);
             }
+            */
+
+            InitializeHookList();
+            printf("[hook] after hooklist init\n");
+            InitializeHookMap();
+            printf("[hook] after hookmap init\n");
+            InitializeEatHooks();
+            printf("[hook] after hook init\n");
             break;
     }
     return TRUE;
